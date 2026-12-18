@@ -13,7 +13,7 @@ from causald.diff import DiffResult, diff_tables, format_table_preview
 from causald.guardrails import check_read_only
 from causald.protocol import AgentOutput
 from causald.proxy import EvalContext
-from causald.trajectory import TrajectoryReport, score_trajectory
+from causald.trajectory import TrajectoryReport, format_trace, score_trajectory
 
 
 def _infer_dialect(conn_str: str | None) -> str:
@@ -66,7 +66,8 @@ class PytestEvalSession(EvalContext):
                 f"Result mismatch: {result.reason} (soft_f1={result.soft_f1})\n\n"
                 f"--- Candidate SQL ---\n{candidate_sql.strip()}\n\n"
                 f"--- Gold Preview ({gold_table.num_rows} rows) ---\n{format_table_preview(gold_table)}\n\n"
-                f"--- Agent Preview ({agent_table.num_rows} rows) ---\n{format_table_preview(agent_table)}"
+                f"--- Agent Preview ({agent_table.num_rows} rows) ---\n{format_table_preview(agent_table)}\n\n"
+                f"--- Trace ({len(self.trace)} turns) ---\n{format_trace(self.trace)}"
             )
             pytest.fail(msg)
         return result
@@ -90,7 +91,8 @@ class PytestEvalSession(EvalContext):
         if not report.passed:
             pytest.fail(
                 f"Trajectory check failed [{report.failure_category}]: "
-                f"{'; '.join(report.failure_reasons)}"
+                f"{'; '.join(report.failure_reasons)}\n\n"
+                f"--- Trace ({len(self.trace)} turns) ---\n{format_trace(self.trace)}"
             )
         return report
 
