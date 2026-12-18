@@ -85,3 +85,25 @@ def score_trajectory(
         failure_reasons=reasons,
         failure_category=category,
     )
+
+
+def format_trace(trace: list[TraceEvent], max_sql_len: int = 120) -> str:
+    """Format recorded multi-turn trace events for readable failure output."""
+    if not trace:
+        return "(no SQL calls recorded)"
+    lines: list[str] = []
+    for ev in trace:
+        if ev.safety_violation:
+            status = "BLOCKED"
+        elif ev.success:
+            status = "PROBE" if ev.is_probe else "OK"
+        else:
+            status = "ERROR"
+        sql_one_line = " ".join(ev.sql.strip().split())
+        if len(sql_one_line) > max_sql_len:
+            sql_one_line = sql_one_line[: max_sql_len - 3] + "..."
+        line = f"  Turn {ev.turn:>2} [{status:<7}] {ev.latency_ms:>6.1f}ms ({ev.rows_returned} rows) | {sql_one_line}"
+        lines.append(line)
+        if ev.error:
+            lines.append(f"          ↳ {ev.error}")
+    return "\n".join(lines)
