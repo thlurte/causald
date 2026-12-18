@@ -12,12 +12,15 @@ import pyarrow as pa
 from causald.fixtures import load_retail_traps, load_tpch
 
 
-def open_connection(db_cfg: dict[str, Any]) -> Any:
+def open_connection(db_cfg: dict[str, Any], *, read_only: bool = False) -> Any:
     """Open a PEP 249 connection from suite config (DuckDB, SQLite, or Postgres)."""
     fixture = db_cfg.get("fixture")
     url = os.path.expandvars(str(db_cfg.get("url", ":memory:")))
     if url.startswith("sqlite:///"):
-        return sqlite3.connect(url.removeprefix("sqlite:///"))
+        path = url.removeprefix("sqlite:///")
+        if read_only and path != ":memory:":
+            return sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        return sqlite3.connect(path)
     if url.startswith(("postgresql://", "postgres://")):
         try:
             import psycopg  # type: ignore[import-not-found]
@@ -25,9 +28,13 @@ def open_connection(db_cfg: dict[str, Any]) -> Any:
             raise ImportError(
                 "Postgres URLs require psycopg. Install with: uv add psycopg[binary]"
             ) from exc
-        return psycopg.connect(url)
+        conn = psycopg.connect(url)
+        if read_only:
+            conn.execute("SET TRANSACTION READ ONLY")
+        return conn
 
-    conn = duckdb.connect(url.removeprefix("duckdb:///"))
+    db_file = url.removeprefix("duckdb:///")
+    conn = duckdb.connect(db_file, read_only=read_only and db_file != ":memory:")
     if fixture == "tpch":
         load_tpch(conn, sf=float(db_cfg.get("sf", 0.01)))
     elif fixture == "retail_traps":
@@ -35,15 +42,18 @@ def open_connection(db_cfg: dict[str, Any]) -> Any:
     return conn
 
 
-def execute_to_arrow(conn: Any, sql: str) -> pa.Table:
+def execute_to_arrow(conn: Any, sql: str, parameters: Any = None) -> pa.Table:
     """Execute SQL on any PEP 249 connection (with DuckDB fast-path) and return a PyArrow Table."""
-    if hasattr(conn, "sql"):
+    if parameters is None and hasattr(conn, "sql"):
         rel = conn.sql(sql)
         return rel.arrow().read_all() if rel is not None else pa.table({})
 
     cur = conn.cursor()
     try:
-        cur.execute(sql)
+        if parameters is not None:
+            cur.execute(sql, parameters)
+        else:
+            cur.execute(sql)
         if not cur.description:
             return pa.table({})
         col_names = [desc[0] for desc in cur.description]

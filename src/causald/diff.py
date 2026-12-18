@@ -1,4 +1,4 @@
-"""4-Layer Canonical Result Comparison & Hybrid Grading Engine."""
+"""3-Layer Canonical Result Comparison & Hybrid Grading Engine."""
 
 from __future__ import annotations
 
@@ -296,7 +296,7 @@ def diff_tables(
     rel_tol: float = 1e-4,
     judge_fn: Callable[[pa.Table, pa.Table, str], tuple[bool, str]] | None = None,
 ) -> DiffResult:
-    """Compare two PyArrow tables using 4-layer semantic canonicalization & alignment."""
+    """Compare two PyArrow tables using 3-layer semantic canonicalization, alignment, and optional judge."""
     order_sensitive = has_top_level_order_by(gold_sql, dialect=dialect) if gold_sql else False
 
     def _maybe_judge(reason: str, soft_f1: float = 0.0) -> DiffResult:

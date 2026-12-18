@@ -28,9 +28,7 @@ class _ProxyCursor:
         self.rowcount: int = -1
 
     def execute(self, sql: str, parameters: Any = None) -> _ProxyCursor:
-        if parameters is not None:
-            raise NotImplementedError("Parameterized queries are not yet supported in proxy cursor")
-        table = self._ctx._execute_raw(sql)
+        table = self._ctx._execute_raw(sql, parameters=parameters)
         self._last_table = table
         self.rowcount = table.num_rows
         self.description = [(name, None, None, None, None, None, None) for name in table.column_names]
@@ -113,11 +111,11 @@ class EvalContext:
         self._submitted_sql: str | None = None
         self.connection = _ProxyConnection(self)
 
-    def _execute_to_arrow(self, sql: str) -> pa.Table:
+    def _execute_to_arrow(self, sql: str, parameters: Any = None) -> pa.Table:
         """Delegate SQL execution to db.execute_to_arrow."""
-        return execute_to_arrow(self._conn, sql)
+        return execute_to_arrow(self._conn, sql, parameters=parameters)
 
-    def _execute_raw(self, sql: str) -> pa.Table:
+    def _execute_raw(self, sql: str, parameters: Any = None) -> pa.Table:
         """Execute SQL against the underlying connection, enforcing guardrails and recording trace."""
         self._turn += 1
 
@@ -160,7 +158,7 @@ class EvalContext:
                     raise PermissionError(violation)
 
             try:
-                table = self._execute_to_arrow(sql)
+                table = self._execute_to_arrow(sql, parameters=parameters)
             except Exception as exc:
                 self.trace.append(
                     TraceEvent(

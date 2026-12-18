@@ -123,10 +123,10 @@ class DBEvalFixture:
             active_conn = conn
             resolved_dialect = dialect or "duckdb"
         elif conn_str is not None:
-            active_conn = open_connection({"url": conn_str})
+            active_conn = open_connection({"url": conn_str}, read_only=read_only)
             resolved_dialect = dialect or _infer_dialect(conn_str)
         else:
-            active_conn = open_connection({"url": db_path})
+            active_conn = open_connection({"url": db_path}, read_only=read_only)
             resolved_dialect = dialect or _infer_dialect(db_path)
         try:
             yield PytestEvalSession(

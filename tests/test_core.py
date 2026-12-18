@@ -161,3 +161,13 @@ def test_failed_query_records_nonzero_latency() -> None:
 def test_dialect_inferred_from_sqlite_conn_str(db_eval) -> None:
     with db_eval.session(conn_str="sqlite:///:memory:") as ctx:
         assert ctx.dialect == "sqlite"
+
+
+def test_pep249_parameterized_query() -> None:
+    conn = duckdb.connect(":memory:")
+    load_retail_traps(conn)
+    ctx = EvalContext(conn, read_only=True)
+    with ctx.connection.cursor() as cur:
+        cur.execute("SELECT region FROM stores WHERE store_id = ?", [1])
+        rows = cur.fetchall()
+    assert rows == [("East",)]

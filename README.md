@@ -45,7 +45,7 @@ uv add "causald[postgres]"
 | `causald.guardrails` | Recursive `sqlglot` read-only AST checks & probe classification |
 | `causald.db` | PEP 249 connection opening, Arrow execution, dialect-aware `get_schema()` |
 | `causald.proxy` | `EvalContext`, `run_sql()`, `submit_sql()`, PEP 249 `_ProxyConnection`/`_ProxyCursor` |
-| `causald.diff` | 4-layer canonical `PyArrow` + `sqlglot` diff engine (temporal, exact-int, rounding-aware floats, backtracking columns, Soft-F1, optional `judge_fn`) |
+| `causald.diff` | 3-layer canonical `PyArrow` + `sqlglot` diff engine (temporal, exact-int, rounding-aware floats, backtracking columns, Soft-F1, optional `judge_fn`) |
 | `causald.trajectory` | Multi-turn trajectory scorer & causal failure taxonomy |
 | `causald.pytest_plugin` | `db_eval` fixture (`assert_match`, `assert_trajectory`, `assert_abstained`) |
 | `causald.fixtures` | Built-in `retail_traps` (zero-network) and `tpch` (optional DuckDB extension) fixtures |
