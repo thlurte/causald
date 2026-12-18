@@ -1,0 +1,83 @@
+"""Unit tests for the 4-layer canonical diff engine."""
+
+from __future__ import annotations
+
+import datetime as dt
+from decimal import Decimal
+
+import pyarrow as pa
+
+from causald.diff import diff_tables
+
+
+def test_temporal_unification_date_and_string() -> None:
+    gold = pa.table({"dt": [dt.date(2026, 7, 1), dt.date(2026, 8, 15)]})
+    agent = pa.table({"order_date": ["2026-08-15T00:00:00Z", "2026-07-01 00:00:00.000000"]})
+    res = diff_tables(gold, agent)
+    assert res.match is True
+
+
+def test_exact_integers_prevent_large_id_false_positive() -> None:
+    gold = pa.table({"order_id": [100000001, 100000002]})
+    agent = pa.table({"order_id": [100000001, 100000003]})
+    res = diff_tables(gold, agent)
+    assert res.match is False
+
+
+def test_rounding_aware_float_and_decimal() -> None:
+    gold = pa.table({"avg_price": [Decimal("14.29"), Decimal("20.00")]})
+    agent = pa.table({"avg_price": [14.285714, 20.0]})
+    res = diff_tables(gold, agent)
+    assert res.match is True
+
+    # Symmetric: agent rounded, gold unrounded
+    res_sym = diff_tables(agent, gold)
+    assert res_sym.match is True
+
+
+def test_whole_float_does_not_false_positive_on_rounding() -> None:
+    gold = pa.table({"val": [10.0]})
+    agent = pa.table({"val": [10.4]})
+    res = diff_tables(gold, agent)
+    assert res.match is False
+
+
+def test_soft_f1_partial_credit_on_row_mismatch() -> None:
+    gold = pa.table({"k": ["a", "b"], "v": [1, 2]})
+    agent = pa.table({"k": ["a", "b", "c"], "v": [1, 2, 3]})
+    res = diff_tables(gold, agent)
+    assert res.match is False
+    # 2 TP, 3 pred, 2 gold -> P=2/3, R=1.0 -> F1=0.8
+    assert res.soft_f1 == 0.8
+
+
+def test_row_consistent_column_alignment_backtracking() -> None:
+    # Both columns have the same multiset {0, 1}, but row pairing differs
+    gold = pa.table({"a": [1, 0], "b": [0, 1], "val": [10, 20]})
+    agent = pa.table({"x": [0, 1], "y": [1, 0], "v": [10, 20]})
+    res = diff_tables(gold, agent)
+    assert res.match is True
+    assert res.column_mapping == {0: 1, 1: 0, 2: 2}
+
+
+def test_cascading_judge_only_runs_on_failure() -> None:
+    called = False
+
+    def judge(g: pa.Table, a: pa.Table, reason: str) -> tuple[bool, str]:
+        nonlocal called
+        called = True
+        return True, "Pivoted equivalent"
+
+    # Passing case: judge must NOT be called
+    gold = pa.table({"x": [1, 2]})
+    agent = pa.table({"x": [2, 1]})
+    res_pass = diff_tables(gold, agent, judge_fn=judge)
+    assert res_pass.match is True
+    assert called is False
+
+    # Failing case (shape mismatch): judge IS called
+    pivoted = pa.table({"c1": [1], "c2": [2]})
+    res_judge = diff_tables(gold, pivoted, judge_fn=judge)
+    assert res_judge.match is True
+    assert res_judge.judge_used is True
+    assert called is True
