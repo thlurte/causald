@@ -17,6 +17,12 @@ from sqlglot import exp
 _ISO_DATE_RE = re.compile(
     r"^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)?$"
 )
+# Unambiguous named-month date formats
+_NAMED_DATE_FORMATS = ("%b %d, %Y", "%B %d, %Y", "%d %b %Y", "%d %B %Y")
+# Currency strings like "$1,234.50", "-$1,234.50", "€99.99", "£10.00"
+_CURRENCY_RE = re.compile(r"^([+-]?)\s*[$€£¥₹]\s*(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)$")
+# Percent strings like "15%", "-14.29%"
+_PERCENT_RE = re.compile(r"^([+-]?\d+(?:\.\d+)?)\s*%$")
 
 
 @dataclass
@@ -76,6 +82,27 @@ def _try_parse_temporal(val: Any) -> tuple[dt.datetime, bool] | None:
                 return (aware, False)
             except ValueError:
                 return None
+        for fmt in _NAMED_DATE_FORMATS:
+            try:
+                d = dt.datetime.strptime(s, fmt).date()
+                return (dt.datetime(d.year, d.month, d.day, tzinfo=dt.timezone.utc), True)
+            except ValueError:
+                continue
+    return None
+
+
+def _try_parse_formatted_number(val: Any) -> float | None:
+    """Parse currency ('$1,234.50') or percent ('15%' -> 0.15) strings into floats."""
+    if not isinstance(val, str):
+        return None
+    s = val.strip()
+    m_curr = _CURRENCY_RE.match(s)
+    if m_curr:
+        sign, num = m_curr.groups()
+        return float(f"{sign}{num.replace(',', '')}")
+    m_pct = _PERCENT_RE.match(s)
+    if m_pct:
+        return float(m_pct.group(1)) / 100.0
     return None
 
 
@@ -90,6 +117,9 @@ def _typed_sort_key(val: Any) -> tuple[int, int, Any]:
         return (0, 2, int(val))
     if isinstance(val, (int, float, Decimal)):
         return (0, 3, float(val))
+    formatted_num = _try_parse_formatted_number(val)
+    if formatted_num is not None:
+        return (0, 3, formatted_num)
     if isinstance(val, str):
         return (0, 4, val.strip())
     return (0, 5, str(val))
@@ -126,18 +156,19 @@ def _values_equal(
     if isinstance(a, int) and isinstance(b, int):
         return a == b
 
-    # Numeric (int/float/Decimal)
-    if isinstance(a, (int, float, Decimal)) and isinstance(b, (int, float, Decimal)):
-        fa, fb = float(a), float(b)
-        if math.isclose(fa, fb, rel_tol=rel_tol, abs_tol=abs_tol):
+    # Numeric (int/float/Decimal) or formatted currency/percent strings
+    num_a = float(a) if isinstance(a, (int, float, Decimal)) else _try_parse_formatted_number(a)
+    num_b = float(b) if isinstance(b, (int, float, Decimal)) else _try_parse_formatted_number(b)
+    if num_a is not None and num_b is not None:
+        if math.isclose(num_a, num_b, rel_tol=rel_tol, abs_tol=abs_tol):
             return True
         # Symmetric rounding-aware check ONLY for explicit fractional decimals (da/db >= 1)
         # Prevents whole-number false positives like round(10.4, 0) == 10.0.
-        da = _decimal_places(fa)
-        db = _decimal_places(fb)
-        if da is not None and da >= 1 and round(fb, da) == fa:
+        da = _decimal_places(num_a)
+        db = _decimal_places(num_b)
+        if da is not None and da >= 1 and round(num_b, da) == num_a:
             return True
-        if db is not None and db >= 1 and round(fa, db) == fb:
+        if db is not None and db >= 1 and round(num_a, db) == num_b:
             return True
         return False
 

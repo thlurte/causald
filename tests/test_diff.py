@@ -81,3 +81,18 @@ def test_cascading_judge_only_runs_on_failure() -> None:
     assert res_judge.match is True
     assert res_judge.judge_used is True
     assert called is True
+
+
+def test_currency_and_percent_string_normalization() -> None:
+    gold = pa.table({"rev": [1234.5, 99.99], "rate": [0.15, 0.1429]})
+    agent = pa.table({"rev": ["$1,234.50", "€99.99"], "rate": ["15%", "14.29%"]})
+    res = diff_tables(gold, agent)
+    assert res.match is True
+
+
+def test_named_month_date_normalization() -> None:
+    gold = pa.table({"dt": [dt.date(2026, 7, 1), dt.date(2026, 8, 15)]})
+    agent = pa.table({"dt": ["Jul 1, 2026", "15 August 2026"]})
+    res = diff_tables(gold, agent)
+    assert res.match is True
+
