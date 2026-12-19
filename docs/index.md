@@ -227,10 +227,9 @@ Both are plain DuckDB loaders, handy for demos and for testing your own harness 
 
 ## Current limitations
 
-- **Synchronous only.** No async context for `asyncpg` or async agents yet.
-- **Parse failures fail open.** If `sqlglot` cannot parse a query, engine-level read-only mode is the backstop—use a read-only database role for non-default PEP 249 connections.
-- **Deterministic diff is bounded.** Non-ISO dates, currency/percent strings, and pivoted shapes need a `judge_fn`.
 - **Not a production runtime proxy.** Built for tests and CI.
+- **Ambiguous numeric dates and pivoted shapes.** `MM/DD/YYYY` vs `DD/MM/YYYY` strings and pivoted table shapes still need a `judge_fn`.
+- **Async support is new.** `AsyncEvalContext` supports `asyncpg`-style `fetch()` connections (see `causald.async_proxy`); native async pytest fixtures are coming next.
 
 ## Development
 
