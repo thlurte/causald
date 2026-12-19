@@ -1,5 +1,10 @@
 # causald
 
+[![PyPI version](https://img.shields.io/pypi/v/causald.svg)](https://pypi.org/project/causald/)
+[![Python versions](https://img.shields.io/pypi/pyversions/causald.svg)](https://pypi.org/project/causald/)
+[![CI](https://github.com/thlurte/causald/actions/workflows/ci.yml/badge.svg)](https://github.com/thlurte/causald/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
+
 A lightweight evaluation harness for multi-turn SQL and database agents.
 
 `causald` sits at the **database boundary**. Your agent talks to the database through `ctx.run_sql`, `ctx.submit_sql`, or a PEP 249 `ctx.connection`. causald records every turn, blocks mutating SQL, and grades both the final result and the way the agent got there. It has no dependency on any agent framework, so LangGraph, OpenAI or Anthropic tool loops, PydanticAI and custom loops all work the same way.
@@ -220,31 +225,12 @@ Both are plain DuckDB loaders, handy for demos and for testing your own harness 
 - **`load_retail_traps(conn)`** creates a small POS schema with deliberate traps: `VOID` orders, a soft-delete flag, a test store, obfuscated column names (`ord_hdr_t`, `amt_net_lc`) and a stale `orders_bak` table. It needs no network.
 - **`load_tpch(conn, sf=0.01)`** loads DuckDB's TPC-H data. The first call installs DuckDB's `tpch` extension, so it needs network access once.
 
-## Module map
-
-| Module | Responsibility |
-| --- | --- |
-| `causald.protocol` | `AgentFn`, `AgentOutput`, `TraceEvent` |
-| `causald.guardrails` | read-only AST checks, schema-probe classification |
-| `causald.db` | opening connections, running SQL to Arrow tables, `get_schema` |
-| `causald.proxy` | `EvalContext`, `run_sql`, `submit_sql`, PEP 249 connection and cursor proxies |
-| `causald.diff` | canonical result comparison, Soft-F1, optional judge hook |
-| `causald.trajectory` | trajectory scoring, failure categories, trace formatting |
-| `causald.pytest_plugin` | the `db_eval` fixture and its assertions |
-| `causald.fixtures` | `retail_traps` and `tpch` loaders |
-| `causald.cli` | the `db-eval demo` command |
-
 ## Current limitations
 
-causald is early (`0.1.0`). Know these before relying on it:
-
-- **Synchronous only.** There is no async context for `asyncpg` or async agents yet.
-- **Parse failures fail open.** If `sqlglot` cannot parse a query, the AST check lets it through and the database reports the syntax error. Engine-level read-only mode is the backstop, so use it on real databases.
-- **Engine-level read-only is best effort.** It is wired up for Postgres, SQLite files and DuckDB files, not for every driver. For other PEP 249 connections, use a read-only database role.
-- **Result comparison is deterministic and bounded.** Non-ISO date strings (`07/01/2026`), currency and percent strings, pivoted shapes, and tie-breaking inside `ORDER BY ... LIMIT` are not normalized. The `judge_fn` hook exists for those cases.
-- **A passing match is evidence, not proof.** A wrong query can coincidentally return the gold result on a small dataset. Use data that exercises the filters you care about.
-- **Schema-probe detection is a heuristic** (metadata statements, `INFORMATION_SCHEMA`, small un-joined `LIMIT` queries). It affects which query is auto-graded and what counts as recovery.
-- **Not a production runtime proxy.** It is built for tests and CI.
+- **Synchronous only.** No async context for `asyncpg` or async agents yet.
+- **Parse failures fail open.** If `sqlglot` cannot parse a query, engine-level read-only mode is the backstop—use a read-only database role for non-default PEP 249 connections.
+- **Deterministic diff is bounded.** Non-ISO dates, currency/percent strings, and pivoted shapes need a `judge_fn`.
+- **Not a production runtime proxy.** Built for tests and CI.
 
 ## Development
 
