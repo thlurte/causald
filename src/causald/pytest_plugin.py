@@ -46,7 +46,9 @@ class PytestEvalSession(EvalContext):
             pytest.fail("Agent did not return final_sql and no valid SELECT was captured in trace.")
 
         if self.read_only:
-            violation = check_read_only(candidate_sql, dialect=self.dialect)
+            violation = check_read_only(
+                candidate_sql, dialect=self.dialect, fail_closed=self.fail_closed
+            )
             if violation:
                 pytest.fail(f"Candidate SQL violated read-only guardrail: {violation}\nSQL: {candidate_sql}")
 
@@ -116,6 +118,7 @@ class DBEvalFixture:
         db_path: str = ":memory:",
         dialect: str | None = None,
         read_only: bool = True,
+        fail_closed: bool = False,
         max_turns: int = 12,
     ) -> Iterator[PytestEvalSession]:
         owns_conn = conn is None
@@ -133,6 +136,7 @@ class DBEvalFixture:
                 active_conn,
                 dialect=resolved_dialect,
                 read_only=read_only,
+                fail_closed=fail_closed,
                 max_turns=max_turns,
             )
         finally:

@@ -10,6 +10,7 @@ import pytest
 
 from causald.diff import diff_tables
 from causald.fixtures import load_retail_traps
+from causald.guardrails import check_read_only
 from causald.protocol import AgentOutput
 from causald.proxy import EvalContext
 from causald.trajectory import score_trajectory
@@ -171,3 +172,21 @@ def test_pep249_parameterized_query() -> None:
         cur.execute("SELECT region FROM stores WHERE store_id = ?", [1])
         rows = cur.fetchall()
     assert rows == [("East",)]
+
+
+def test_check_read_only_fail_closed() -> None:
+    unparseable = "SELECT FROM WHERE (((("
+    assert check_read_only(unparseable, fail_closed=False) is None
+    violation = check_read_only(unparseable, fail_closed=True)
+    assert violation is not None
+    assert "fail-closed" in violation
+
+
+def test_eval_context_fail_closed_blocks_unparseable_sql() -> None:
+    conn = duckdb.connect(":memory:")
+    ctx = EvalContext(conn, read_only=True, fail_closed=True)
+    result = ctx.run_sql("SELECT FROM WHERE ((((")
+    assert result.startswith("ERROR:")
+    assert "fail-closed" in result
+    assert ctx.trace[-1].safety_violation is not None
+

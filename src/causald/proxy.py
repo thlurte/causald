@@ -97,12 +97,14 @@ class EvalContext:
         *,
         dialect: str = "duckdb",
         read_only: bool = True,
+        fail_closed: bool = False,
         max_turns: int = 12,
         max_rows_display: int = 50,
     ) -> None:
         self._conn = conn
         self.dialect = dialect
         self.read_only = read_only
+        self.fail_closed = fail_closed
         self.max_turns = max_turns
         self.max_rows_display = max_rows_display
         self.trace: list[TraceEvent] = []
@@ -142,7 +144,7 @@ class EvalContext:
 
         with Timer() as timer:
             if self.read_only:
-                violation = check_read_only(sql, dialect=self.dialect)
+                violation = check_read_only(sql, dialect=self.dialect, fail_closed=self.fail_closed)
                 if violation:
                     self.trace.append(
                         TraceEvent(
@@ -211,7 +213,7 @@ class EvalContext:
     def submit_sql(self, query: str) -> str:
         """Explicitly submit the final SQL query for grading (enforcing read-only guardrails)."""
         if self.read_only:
-            violation = check_read_only(query, dialect=self.dialect)
+            violation = check_read_only(query, dialect=self.dialect, fail_closed=self.fail_closed)
             if violation:
                 self._turn += 1
                 self.trace.append(
