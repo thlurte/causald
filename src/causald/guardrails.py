@@ -51,11 +51,18 @@ def is_probe_query(sql: str, parsed: exp.Expression | None = None) -> bool:
     return False
 
 
-def check_read_only(sql: str, dialect: str = "duckdb") -> str | None:
+def check_read_only(
+    sql: str,
+    dialect: str = "duckdb",
+    *,
+    fail_closed: bool = False,
+) -> str | None:
     """Return a violation reason if SQL is not strictly read-only, else None."""
     try:
         statements = sqlglot.parse(sql, read=dialect)
-    except sqlglot.errors.ParseError:
+    except sqlglot.errors.ParseError as exc:
+        if fail_closed:
+            return f"Unparseable SQL blocked in fail-closed mode: {exc}"
         # Let the database engine report syntax errors naturally
         return None
 
