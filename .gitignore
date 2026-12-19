@@ -8,3 +8,4 @@ build/
 *.jsonl
 *.pdf
 .DS_Store
+site/

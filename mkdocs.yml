@@ -1,0 +1,33 @@
+site_name: causald
+site_description: A lightweight evaluation harness for multi-turn SQL and database agents.
+site_url: https://causald.pages.dev
+repo_url: https://github.com/thlurte/causald
+repo_name: thlurte/causald
+
+theme:
+  name: material
+  palette:
+    - scheme: default
+      primary: indigo
+      accent: indigo
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - scheme: slate
+      primary: indigo
+      accent: indigo
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+  features:
+    - navigation.sections
+    - content.code.copy
+
+nav:
+  - Home: index.md
+
+markdown_extensions:
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.superfences
+  - tables
