@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/banner.jpeg" alt="causald — A lightweight evaluation harness for multi-turn SQL and database agents." width="100%" />
+</p>
+
 # causald
 
 [![PyPI version](https://img.shields.io/pypi/v/causald.svg)](https://pypi.org/project/causald/)
