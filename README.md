@@ -2,14 +2,12 @@
   <img src="assets/banner.jpeg" alt="causald — A lightweight evaluation harness for multi-turn SQL and database agents." width="100%" />
 </p>
 
-# causald
-
-[![PyPI version](https://img.shields.io/pypi/v/causald.svg)](https://pypi.org/project/causald/)
-[![Python versions](https://img.shields.io/pypi/pyversions/causald.svg)](https://pypi.org/project/causald/)
-[![CI](https://github.com/thlurte/causald/actions/workflows/ci.yml/badge.svg)](https://github.com/thlurte/causald/actions/workflows/ci.yml)
-[![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
-
-A lightweight evaluation harness for multi-turn SQL and database agents.
+<p align="center">
+  <a href="https://pypi.org/project/causald/"><img src="https://img.shields.io/pypi/v/causald.svg" alt="PyPI version" /></a>
+  <a href="https://pypi.org/project/causald/"><img src="https://img.shields.io/pypi/pyversions/causald.svg" alt="Python versions" /></a>
+  <a href="https://github.com/thlurte/causald/actions/workflows/ci.yml"><img src="https://github.com/thlurte/causald/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue.svg" alt="License" /></a>
+</p>
 
 `causald` sits at the **database boundary**. Your agent talks to the database through `ctx.run_sql`, `ctx.submit_sql`, or a PEP 249 `ctx.connection`. causald records every turn, blocks mutating SQL, and grades both the final result and the way the agent got there. It has no dependency on any agent framework, so LangGraph, OpenAI or Anthropic tool loops, PydanticAI and custom loops all work the same way.
 
