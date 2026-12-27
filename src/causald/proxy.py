@@ -11,6 +11,7 @@ import sqlglot
 from sqlglot import exp
 
 from causald.db import execute_to_arrow, get_schema
+from causald.diff import format_table_preview
 from causald.guardrails import check_read_only, is_probe_query
 from causald.protocol import TraceEvent
 from causald.utils import Timer
@@ -32,9 +33,8 @@ class _ProxyCursor:
         self._last_table = table
         self.rowcount = table.num_rows
         self.description = [(name, None, None, None, None, None, None) for name in table.column_names]
-        cols = table.to_pydict()
-        keys = list(cols.keys())
-        self._rows_cache = [tuple(cols[k][i] for k in keys) for i in range(table.num_rows)]
+        columns = [col.to_pylist() for col in table.columns]
+        self._rows_cache = list(zip(*columns, strict=True))
         self._cursor_idx = 0
         return self
 
@@ -199,16 +199,7 @@ class EvalContext:
         if table.num_rows == 0:
             return f"OK (0 rows). Columns: {table.column_names}"
 
-        preview = table.slice(0, self.max_rows_display).to_pydict()
-        lines = [" | ".join(table.column_names)]
-        lines.append("-" * len(lines[0]))
-        num_preview = min(table.num_rows, self.max_rows_display)
-        for i in range(num_preview):
-            row_vals = [str(preview[col][i]) for col in table.column_names]
-            lines.append(" | ".join(row_vals))
-        if table.num_rows > self.max_rows_display:
-            lines.append(f"... ({table.num_rows - self.max_rows_display} more rows)")
-        return "\n".join(lines)
+        return format_table_preview(table, max_rows=self.max_rows_display)
 
     def submit_sql(self, query: str) -> str:
         """Explicitly submit the final SQL query for grading (enforcing read-only guardrails)."""
