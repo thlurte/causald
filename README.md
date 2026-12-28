@@ -105,6 +105,8 @@ With `read_only=True`, causald also asks the engine for read-only access where i
 
 Giving your agent a `submit_sql` tool is the most reliable option. Without it, an agent that runs one more exploratory `SELECT` after its real answer will have that exploratory query graded.
 
+If the graded query cannot be executed, `assert_match` fails with the database error, the query and the agent's trace.
+
 ## How an agent plugs in
 
 Give the agent whichever of these fits how it talks to a database.
