@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import inspect
 import json
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
 import pyarrow as pa
 import sqlglot
 
-from causald.db import execute_to_arrow
+from causald.db import _rows_to_arrow, execute_to_arrow
+from causald.diff import format_table_preview
 from causald.guardrails import check_read_only, is_probe_query
 from causald.protocol import TraceEvent
 from causald.proxy import Timer
@@ -24,6 +26,9 @@ async def _async_execute_to_arrow(conn: Any, sql: str, parameters: Any = None) -
         if not rows:
             return pa.table({})
         keys = list(rows[0].keys())
+        # SQLite rows ignore case by name. Duplicate asyncpg fields also need positions.
+        if isinstance(rows[0], Sequence) or len(set(keys)) != len(keys):
+            return _rows_to_arrow(keys, rows)
         return pa.table({k: [r[k] for r in rows] for k in keys})
     return execute_to_arrow(conn, sql, parameters=parameters)
 
@@ -133,15 +138,7 @@ class AsyncEvalContext:
             return f"ERROR: {exc}"
         if table.num_rows == 0:
             return f"(0 rows) columns={table.column_names}"
-        preview = table.slice(0, self.max_rows_display).to_pydict()
-        lines = [" | ".join(table.column_names)]
-        lines.append("-" * len(lines[0]))
-        num_preview = min(table.num_rows, self.max_rows_display)
-        for i in range(num_preview):
-            lines.append(" | ".join(str(preview[col][i]) for col in table.column_names))
-        if table.num_rows > self.max_rows_display:
-            lines.append(f"... ({table.num_rows - self.max_rows_display} more rows)")
-        return "\n".join(lines)
+        return format_table_preview(table, max_rows=self.max_rows_display)
 
     async def submit_sql(self, query: str) -> str:
         """Explicitly submit the final SQL query for grading (enforcing read-only guardrails)."""

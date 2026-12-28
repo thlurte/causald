@@ -64,6 +64,7 @@ tests/
 
 ## Pull Request Checklist
 
+- [ ] Target the **`staging`** branch for all feature/fix PRs (`main` is reserved for releases).
 - [ ] Reference the relevant GitHub issue (e.g., `Closes #7`) if applicable.
 - [ ] Add unit tests in `tests/` covering new behavior and edge cases (especially for `diff.py` and `guardrails.py`).
 - [ ] Confirm `uv run pytest tests/` and `uv run db-eval demo` pass cleanly.

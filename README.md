@@ -126,6 +126,7 @@ def submit_sql(query: str) -> str:
 ```
 
 `ctx.run_sql` returns a formatted result preview, or an `ERROR: ...` string, which is what a model expects back from a tool.
+If a join returns two columns named `id`, both the preview and `cursor.fetchall()` keep the two values in query order.
 
 **As a DB-API connection (SQLAlchemy-style agents, raw cursors)**
 

@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import sqlite3
+from contextlib import closing
 
 import duckdb
 import pyarrow as pa
 import pytest
 
-from causald.diff import diff_tables
+from causald.db import execute_to_arrow
+from causald.diff import diff_tables, format_table_preview
 from causald.fixtures import load_retail_traps
 from causald.guardrails import check_read_only
 from causald.protocol import AgentOutput
@@ -39,6 +41,40 @@ def test_pep249_connection_proxy_records_trace() -> None:
     assert len(ctx.trace) == 1
     assert ctx.trace[0].success is True
     assert ctx.trace[0].rows_returned == 4
+
+
+@pytest.mark.parametrize("dialect", ["sqlite", "duckdb"])
+def test_join_preserves_duplicate_columns_in_rows_and_previews(dialect: str) -> None:
+    sql = (
+        "SELECT * FROM (SELECT 1 AS id UNION ALL SELECT 2) AS a "
+        "CROSS JOIN (SELECT 9 AS id) AS b ORDER BY a.id"
+    )
+    db = sqlite3 if dialect == "sqlite" else duckdb
+    with closing(db.connect(":memory:")) as conn:
+        ctx = EvalContext(conn, dialect=dialect, max_rows_display=1)
+        cur = ctx.connection.cursor().execute(sql)
+        assert cur.description is not None
+        assert [col[0] for col in cur.description] == ["id", "id"]
+        assert cur.fetchall() == [(1, 9), (2, 9)]
+        assert ctx.trace[-1].columns == ["id", "id"]
+
+        preview = "id | id\n-------\n1 | 9\n... (1 more rows)"
+        assert ctx.run_sql(sql) == preview
+        assert format_table_preview(execute_to_arrow(conn, sql), max_rows=1) == preview
+
+
+def test_difference_in_first_duplicate_column_fails_grading() -> None:
+    with closing(sqlite3.connect(":memory:")) as conn:
+        gold = execute_to_arrow(conn, "SELECT 1 AS id, 2 AS id")
+        candidate = execute_to_arrow(conn, "SELECT 3 AS id, 2 AS id")
+    assert not diff_tables(gold, candidate).match
+
+
+def test_empty_result_preserves_duplicate_column_names() -> None:
+    with closing(sqlite3.connect(":memory:")) as conn:
+        table = execute_to_arrow(conn, "SELECT 1 AS id, 2 AS id WHERE 1 = 0")
+    assert table.num_rows == 0
+    assert table.column_names == ["id", "id"]
 
 
 def test_canonical_diff_handles_aliases_order_and_extra_cols() -> None:
