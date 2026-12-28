@@ -296,11 +296,10 @@ def format_table_preview(table: pa.Table, max_rows: int = 5) -> str:
     header = " | ".join(table.column_names)
     if table.num_rows == 0:
         return f"{header}\n(0 rows)"
-    data = table.slice(0, max_rows).to_pydict()
+    columns = [col.to_pylist() for col in table.slice(0, max_rows).columns]
     lines = [header, "-" * len(header)]
-    n = min(table.num_rows, max_rows)
-    for i in range(n):
-        lines.append(" | ".join(str(data[c][i]) for c in table.column_names))
+    for row in zip(*columns, strict=True):
+        lines.append(" | ".join(str(value) for value in row))
     if table.num_rows > max_rows:
         lines.append(f"... ({table.num_rows - max_rows} more rows)")
     return "\n".join(lines)

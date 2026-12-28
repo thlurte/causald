@@ -42,6 +42,12 @@ def open_connection(db_cfg: dict[str, Any], *, read_only: bool = False) -> Any:
     return conn
 
 
+def _rows_to_arrow(names: list[str], rows: list[Any]) -> pa.Table:
+    """Keep columns by position, even when a join returns the same name twice."""
+    arrays = [pa.array([row[i] for row in rows]) for i in range(len(names))]
+    return pa.Table.from_arrays(arrays, names=names)
+
+
 def execute_to_arrow(conn: Any, sql: str, parameters: Any = None) -> pa.Table:
     """Execute SQL on any PEP 249 connection (with DuckDB fast-path) and return a PyArrow Table."""
     if parameters is None and hasattr(conn, "sql"):
@@ -57,11 +63,7 @@ def execute_to_arrow(conn: Any, sql: str, parameters: Any = None) -> pa.Table:
         if not cur.description:
             return pa.table({})
         col_names = [desc[0] for desc in cur.description]
-        rows = cur.fetchall()
-        if not rows:
-            return pa.table({name: pa.array([]) for name in col_names})
-        cols = {name: [row[i] for row in rows] for i, name in enumerate(col_names)}
-        return pa.table(cols)
+        return _rows_to_arrow(col_names, cur.fetchall())
     finally:
         cur.close()
 

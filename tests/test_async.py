@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import sqlite3
+from contextlib import closing
 from typing import Any
+
+import pytest
 
 from causald.async_proxy import AsyncEvalContext
 from causald.trajectory import score_trajectory
@@ -36,6 +40,21 @@ def test_async_eval_context_happy_path_and_submit() -> None:
         assert score_trajectory(ctx.trace).passed is True
 
     asyncio.run(_run())
+
+
+@pytest.mark.parametrize("second_name", ["id", "ID"])
+def test_async_preview_preserves_duplicate_columns(second_name: str) -> None:
+    class AsyncRows:
+        async def fetch(self, sql: str) -> list[sqlite3.Row]:
+            # Like asyncpg records, these rows support both name and position lookups.
+            with closing(sqlite3.connect(":memory:")) as conn:
+                conn.row_factory = sqlite3.Row
+                return conn.execute(sql).fetchall()
+
+    ctx = AsyncEvalContext(AsyncRows(), dialect="sqlite")
+    preview = asyncio.run(ctx.run_sql(f"SELECT 1 AS id, 2 AS {second_name}"))
+    assert preview == f"id | {second_name}\n-------\n1 | 2"
+    assert ctx.trace[-1].columns == ["id", second_name]
 
 
 def test_async_eval_context_blocks_dml_and_fail_closed() -> None:
