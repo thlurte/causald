@@ -54,6 +54,8 @@ def has_top_level_order_by(sql: str, dialect: str = "duckdb") -> bool:
 def _is_null(val: Any) -> bool:
     if val is None:
         return True
+    if isinstance(val, Decimal):
+        return val.is_nan()
     if isinstance(val, float) and math.isnan(val):
         return True
     return False
@@ -125,13 +127,9 @@ def _typed_sort_key(val: Any) -> tuple[int, int, Any]:
     return (0, 5, str(val))
 
 
-def _decimal_places(val: float) -> int | None:
-    """Estimate decimal places of a float literal if <= 6, else None."""
-    s = f"{val:.10f}".rstrip("0")
-    if "." not in s:
-        return 0
-    frac = s.split(".")[1]
-    return len(frac) if len(frac) <= 6 else None
+def _decimal_places(val: float) -> int:
+    """Estimate fractional digits, keeping extra digits to compare precision."""
+    return len(f"{val:.10f}".rstrip("0").partition(".")[2])
 
 
 def _values_equal(
@@ -162,14 +160,14 @@ def _values_equal(
     if num_a is not None and num_b is not None:
         if math.isclose(num_a, num_b, rel_tol=rel_tol, abs_tol=abs_tol):
             return True
-        # Symmetric rounding-aware check ONLY for explicit fractional decimals (da/db >= 1)
-        # Prevents whole-number false positives like round(10.4, 0) == 10.0.
+        # Allow a rounded result only when one side is clearly more precise.
+        # In particular, rounding to tenths would make 0.149 match 0.1.
         da = _decimal_places(num_a)
         db = _decimal_places(num_b)
-        if da is not None and da >= 1 and round(num_b, da) == num_a:
-            return True
-        if db is not None and db >= 1 and round(num_a, db) == num_b:
-            return True
+        if 2 <= da <= 6 and db >= da + 2:
+            return round(num_b, da) == num_a
+        if 2 <= db <= 6 and da >= db + 2:
+            return round(num_a, db) == num_b
         return False
 
     # Temporal unification (at the coarser granularity if one side is date-only)
