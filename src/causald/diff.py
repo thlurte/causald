@@ -43,7 +43,8 @@ def has_top_level_order_by(sql: str, dialect: str = "duckdb") -> bool:
         parsed = sqlglot.parse_one(sql, read=dialect)
     except sqlglot.errors.ParseError:
         return False
-    return isinstance(parsed, exp.Select) and parsed.args.get("order") is not None
+    # exp.Query also covers UNION / INTERSECT / EXCEPT and parenthesized queries
+    return isinstance(parsed, exp.Query) and parsed.args.get("order") is not None
 
 
 # ---------------------------------------------------------------------------

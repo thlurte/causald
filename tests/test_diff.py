@@ -6,6 +6,7 @@ import datetime as dt
 from decimal import Decimal
 
 import pyarrow as pa
+import pytest
 
 from causald.diff import diff_tables
 
@@ -96,3 +97,37 @@ def test_named_month_date_normalization() -> None:
     res = diff_tables(gold, agent)
     assert res.match is True
 
+
+@pytest.mark.parametrize(
+    "gold_sql",
+    [
+        "SELECT x FROM a UNION SELECT x FROM b ORDER BY x",
+        "SELECT x FROM a UNION ALL SELECT x FROM b UNION ALL SELECT x FROM c ORDER BY x",
+        "SELECT x FROM a INTERSECT SELECT x FROM b ORDER BY x",
+        "SELECT x FROM a EXCEPT SELECT x FROM b ORDER BY x",
+        "WITH a AS (SELECT 1 AS x) SELECT x FROM a UNION ALL SELECT x FROM b ORDER BY x LIMIT 5",
+        "(SELECT x FROM a UNION ALL SELECT x FROM b) ORDER BY x",
+    ],
+)
+def test_set_operation_order_by_enforces_row_order(gold_sql: str) -> None:
+    gold = pa.table({"x": [1, 2]})
+    assert diff_tables(gold, pa.table({"y": [1, 2]}), gold_sql=gold_sql).match is True
+
+    res = diff_tables(gold, pa.table({"y": [2, 1]}), gold_sql=gold_sql)
+    assert res.match is False
+    assert res.order_sensitive is True
+
+
+@pytest.mark.parametrize(
+    "gold_sql",
+    [
+        "SELECT x FROM a UNION ALL SELECT x FROM b",
+        "SELECT x FROM a UNION ALL (SELECT x FROM b ORDER BY x LIMIT 1)",
+        "WITH a AS (SELECT x FROM t ORDER BY x) SELECT x FROM a UNION ALL SELECT x FROM b",
+    ],
+)
+def test_set_operation_without_top_level_order_by_ignores_row_order(gold_sql: str) -> None:
+    gold = pa.table({"x": [1, 2]})
+    res = diff_tables(gold, pa.table({"y": [2, 1]}), gold_sql=gold_sql)
+    assert res.match is True
+    assert res.order_sensitive is False
