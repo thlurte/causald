@@ -187,6 +187,38 @@ def test_submit_sql_enforces_read_only_guardrail() -> None:
     assert ctx.trace[-1].safety_violation is not None
 
 
+@pytest.mark.parametrize(
+    ("bad_sql", "db_error"),
+    [
+        ("SELECT bad_col FROM stores", 'Referenced column "bad_col" not found'),
+        ("SELECT region, FROM WHERE stores", "syntax error"),
+    ],
+)
+def test_assert_match_reports_candidate_sql_that_does_not_execute(
+    db_eval, bad_sql: str, db_error: str
+) -> None:
+    conn = duckdb.connect(":memory:")
+    load_retail_traps(conn)
+    with db_eval.session(conn) as ctx:
+        ctx.run_sql("SHOW TABLES")
+        assert ctx.submit_sql(bad_sql) == "OK: final SQL submitted."
+        with pytest.raises(pytest.fail.Exception) as excinfo:
+            ctx.assert_match(gold_sql="SELECT region FROM stores")
+    msg = str(excinfo.value)
+    assert msg.startswith("Candidate SQL failed to execute: ")
+    assert db_error in msg
+    assert f"--- Candidate SQL ---\n{bad_sql}\n" in msg
+    assert "--- Trace (1 turns) ---\n" in msg
+    assert "| SHOW TABLES" in msg
+
+
+def test_assert_match_does_not_blame_the_candidate_for_invalid_gold_sql(db_eval) -> None:
+    with db_eval.session() as ctx:
+        ctx.submit_sql("SELECT 1 AS x")
+        with pytest.raises(duckdb.BinderException, match="bad_col"):
+            ctx.assert_match(gold_sql="SELECT bad_col FROM (SELECT 1 AS x)")
+
+
 def test_failed_query_records_nonzero_latency() -> None:
     conn = duckdb.connect(":memory:")
     ctx = EvalContext(conn, read_only=True)

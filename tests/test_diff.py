@@ -6,8 +6,9 @@ import datetime as dt
 from decimal import Decimal
 
 import pyarrow as pa
+import pytest
 
-from causald.diff import diff_tables
+from causald.diff import _values_equal, diff_tables
 
 
 def test_temporal_unification_date_and_string() -> None:
@@ -33,6 +34,27 @@ def test_rounding_aware_float_and_decimal() -> None:
     # Symmetric: agent rounded, gold unrounded
     res_sym = diff_tables(agent, gold)
     assert res_sym.match is True
+
+
+def test_rounding_requires_two_decimal_places_and_a_precision_gap() -> None:
+    for a, b in [(0.1, 0.149), (0.1, 0.051), (1.23, 1.234), (-0.5, -0.549)]:
+        left = pa.table({"val": [a]})
+        right = pa.table({"val": [b]})
+        assert not diff_tables(left, right).match
+        assert not diff_tables(right, left).match
+
+    assert _values_equal(1.23, 1.2344)
+    assert _values_equal(1.23444444, 1.23)
+    assert not _values_equal(0.001234, 0.0012344, abs_tol=0)
+    assert _values_equal(0.1, 0.100001)  # normal tolerance still applies
+
+
+def test_decimal_nan_is_null() -> None:
+    nan = Decimal("NaN")
+    assert _values_equal(nan, None)
+    assert _values_equal(float("nan"), nan)
+    assert not _values_equal(nan, Decimal("1.23"))
+    assert not _values_equal(0.1, nan)
 
 
 def test_whole_float_does_not_false_positive_on_rounding() -> None:
@@ -96,3 +118,37 @@ def test_named_month_date_normalization() -> None:
     res = diff_tables(gold, agent)
     assert res.match is True
 
+
+@pytest.mark.parametrize(
+    "gold_sql",
+    [
+        "SELECT x FROM a UNION SELECT x FROM b ORDER BY x",
+        "SELECT x FROM a UNION ALL SELECT x FROM b UNION ALL SELECT x FROM c ORDER BY x",
+        "SELECT x FROM a INTERSECT SELECT x FROM b ORDER BY x",
+        "SELECT x FROM a EXCEPT SELECT x FROM b ORDER BY x",
+        "WITH a AS (SELECT 1 AS x) SELECT x FROM a UNION ALL SELECT x FROM b ORDER BY x LIMIT 5",
+        "(SELECT x FROM a UNION ALL SELECT x FROM b) ORDER BY x",
+    ],
+)
+def test_set_operation_order_by_enforces_row_order(gold_sql: str) -> None:
+    gold = pa.table({"x": [1, 2]})
+    assert diff_tables(gold, pa.table({"y": [1, 2]}), gold_sql=gold_sql).match is True
+
+    res = diff_tables(gold, pa.table({"y": [2, 1]}), gold_sql=gold_sql)
+    assert res.match is False
+    assert res.order_sensitive is True
+
+
+@pytest.mark.parametrize(
+    "gold_sql",
+    [
+        "SELECT x FROM a UNION ALL SELECT x FROM b",
+        "SELECT x FROM a UNION ALL (SELECT x FROM b ORDER BY x LIMIT 1)",
+        "WITH a AS (SELECT x FROM t ORDER BY x) SELECT x FROM a UNION ALL SELECT x FROM b",
+    ],
+)
+def test_set_operation_without_top_level_order_by_ignores_row_order(gold_sql: str) -> None:
+    gold = pa.table({"x": [1, 2]})
+    res = diff_tables(gold, pa.table({"y": [2, 1]}), gold_sql=gold_sql)
+    assert res.match is True
+    assert res.order_sensitive is False

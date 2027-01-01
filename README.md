@@ -105,6 +105,8 @@ With `read_only=True`, causald also asks the engine for read-only access where i
 
 Giving your agent a `submit_sql` tool is the most reliable option. Without it, an agent that runs one more exploratory `SELECT` after its real answer will have that exploratory query graded.
 
+If the graded query cannot be executed, `assert_match` fails with the database error, the query and the agent's trace.
+
 ## How an agent plugs in
 
 Give the agent whichever of these fits how it talks to a database.
@@ -154,7 +156,7 @@ Comparing an agent's output to a gold query is where naive checks break. causald
 - **Extra columns are allowed** by default (`allow_extra_columns=True`). Pass `False` for strict shape matching.
 - **Row order is ignored** unless the gold query has a top-level `ORDER BY`.
 - **Integers and IDs compare exactly**, so a large ID is never accepted as "close enough".
-- **Floats and decimals** use a relative tolerance (`rel_tol`, default `1e-4`) and are also accepted when they equal a rounded form of the other value (`14.29` vs `14.285714`). Whole numbers never get that rounding allowance.
+- **Floats and decimals** use a relative tolerance (`rel_tol`, default `1e-4`). A rounded result also matches if it has 2–6 decimal places and the other value has at least two more (`14.29` vs `14.285714`). Whole numbers and tenths get no rounding allowance (`0.1` does not match `0.149`).
 - **Dates and timestamps** are normalized, so a `date`, a `datetime` and an ISO-8601 string (`2026-07-01`, `2026-07-01T00:00:00Z`) compare equal at the coarser precision.
 - **`NULL` and `NaN`** are treated as equal.
 - **Strings** are trimmed before comparison.
