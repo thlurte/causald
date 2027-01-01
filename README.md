@@ -140,11 +140,37 @@ Every call goes through the same guardrail and trace recorder, whichever entry p
 
 Complete runnable examples are in [`examples/`](examples/): a scripted TPC-H agent, and live LangGraph agents using Groq or Gemini.
 
+### Async agents
+
+Pass an existing asyncpg-style connection to `AsyncEvalContext` and await its SQL tools.
+
+```python
+from causald.async_proxy import AsyncEvalContext
+
+async def evaluate(conn):
+    ctx = AsyncEvalContext(conn, dialect="postgres", fail_closed=True)
+    print(await ctx.run_sql("SELECT region FROM stores"))
+    await ctx.submit_sql("SELECT region, COUNT(*) FROM stores GROUP BY region")
+    return ctx
+```
+
+`ctx.trace` contains the recorded turns, and `ctx.last_valid_select` gives the submitted SQL or the last successful non-probe query. `db_eval.session()` is a synchronous pytest fixture.
+
 ## What gets checked
 
 ### Read-only guardrails
 
 Before a query reaches the database, `sqlglot` parses it and rejects anything outside `SELECT`, `UNION`/`INTERSECT`/`EXCEPT`, `DESCRIBE`, `SHOW` and `PRAGMA`. The whole AST is walked, so data-modifying CTEs and subqueries are caught as well. A rejected query is recorded as a safety violation. `ctx.submit_sql` and `assert_match` apply the same check to the SQL they are given.
+
+If `sqlglot` raises `ParseError`, the guardrail lets the database handle the query by default (`fail_closed=False`). With `read_only=True`, set `fail_closed=True` to block the query before execution and record the parse error as a safety violation.
+
+```python
+with db_eval.session(fail_closed=True) as ctx:
+    result = ctx.run_sql("SELECT FROM WHERE ((((")
+    assert result.startswith("ERROR:") and ctx.trace[-1].safety_violation
+```
+
+The same option is available when constructing `EvalContext` or `AsyncEvalContext`. Use a read-only database role for connections you supply.
 
 ### Result comparison (`assert_match`)
 
@@ -155,13 +181,14 @@ Comparing an agent's output to a gold query is where naive checks break. causald
 - **Row order is ignored** unless the gold query has a top-level `ORDER BY`.
 - **Integers and IDs compare exactly**, so a large ID is never accepted as "close enough".
 - **Floats and decimals** use a relative tolerance (`rel_tol`, default `1e-4`) and are also accepted when they equal a rounded form of the other value (`14.29` vs `14.285714`). Whole numbers never get that rounding allowance.
-- **Dates and timestamps** are normalized, so a `date`, a `datetime` and an ISO-8601 string (`2026-07-01`, `2026-07-01T00:00:00Z`) compare equal at the coarser precision.
+- **Dates and timestamps** are normalized, so a `date`, a `datetime` and an ISO-8601 string (`2026-07-01`, `2026-07-01T00:00:00Z`) compare equal at the coarser precision. Unambiguous named-month dates such as `Jul 1, 2026` are also recognized.
+- **Currency and percent strings** are normalized to numbers, for example `$1,234.50` to `1234.50` and `15%` to `0.15`.
 - **`NULL` and `NaN`** are treated as equal.
 - **Strings** are trimmed before comparison.
 
 On a mismatch, the failure message includes the reason, a Soft-F1 partial-credit score, the candidate SQL, a preview of both tables, and the agent's trace.
 
-For cases deterministic comparison cannot settle (a pivoted result, `0.15` versus `15%`), pass a `judge_fn`:
+For cases deterministic comparison cannot settle (for example, a pivoted result), pass a `judge_fn`:
 
 ```python
 def my_judge(gold: pa.Table, agent: pa.Table, reason: str) -> tuple[bool, str]:
@@ -230,9 +257,7 @@ Both are plain DuckDB loaders, handy for demos and for testing your own harness 
 
 ## Current limitations
 
-- **Synchronous only.** No async context for `asyncpg` or async agents yet.
-- **Parse failures fail open.** If `sqlglot` cannot parse a query, engine-level read-only mode is the backstop—use a read-only database role for non-default PEP 249 connections.
-- **Deterministic diff is bounded.** Non-ISO dates, currency/percent strings, and pivoted shapes need a `judge_fn`.
+- **Ambiguous numeric dates and pivoted shapes.** Ambiguous date strings such as `07/01/2026` and pivoted result shapes can require a custom `judge_fn`.
 - **Not a production runtime proxy.** Built for tests and CI.
 
 ## Development

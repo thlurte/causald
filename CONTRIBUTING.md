@@ -51,6 +51,7 @@ src/causald/
 ├── guardrails.py     # Recursive sqlglot read-only AST checks & probe detection
 ├── db.py             # PEP 249 connection opening, Arrow execution, get_schema()
 ├── proxy.py          # EvalContext, run_sql(), submit_sql(), PEP 249 wrappers
+├── async_proxy.py    # AsyncEvalContext, async SQL tools and traces
 ├── diff.py           # Canonical result diffing, Soft-F1, optional judge_fn hook
 ├── trajectory.py     # Multi-turn trajectory scorer, failure categories, format_trace()
 ├── pytest_plugin.py  # `db_eval` fixture & assertions
@@ -59,6 +60,7 @@ src/causald/
 └── cli.py            # `db-eval demo` entrypoint
 tests/
 ├── test_core.py      # Guardrails, proxy, PEP 249, trajectory, pytest plugin tests
+├── test_async.py     # Async context and guardrails
 └── test_diff.py      # Result canonicalization, alignment, Soft-F1, judge hook tests
 ```
 
