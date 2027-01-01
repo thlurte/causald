@@ -53,7 +53,14 @@ class PytestEvalSession(EvalContext):
                 pytest.fail(f"Candidate SQL violated read-only guardrail: {violation}\nSQL: {candidate_sql}")
 
         gold_table = self._execute_to_arrow(gold_sql)
-        agent_table = self._execute_to_arrow(candidate_sql)
+        try:
+            agent_table = self._execute_to_arrow(candidate_sql)
+        except Exception as exc:
+            pytest.fail(
+                f"Candidate SQL failed to execute: {type(exc).__name__}: {exc}\n\n"
+                f"--- Candidate SQL ---\n{candidate_sql.strip()}\n\n"
+                f"--- Trace ({len(self.trace)} turns) ---\n{format_trace(self.trace)}"
+            )
         result = diff_tables(
             gold_table,
             agent_table,
